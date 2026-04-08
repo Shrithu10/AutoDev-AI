@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+dist/
+build/
+.env
+*.db
+*.sqlite
+*.log
+.DS_Store
+Thumbs.db
+
+# AutoDev workspaces (generated projects)
+workspaces/
+
+# IDE
+.vscode/
+.idea/
+*.suo
+*.user
