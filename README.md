@@ -43,6 +43,57 @@ AutoDev AI is not a code generator. It is a self-correcting engineering system �
 
 ---
 
+## Web UI
+
+The project ships with a full web interface built on React, React Flow, TailwindCSS, Zustand, and Framer Motion.
+
+**Without an API key** — the UI runs in demo mode, replaying a realistic simulation of the full pipeline with animated nodes, streaming logs, and reasoning traces.
+
+**With your Anthropic API key** — click the key icon in the header, enter your `sk-ant-...` key, and the UI connects directly to the FastAPI backend. The pipeline runs live, streaming real agent events to your browser in real time.
+
+### Running the UI
+
+**1. Start the backend server**
+
+```bash
+cd autodev
+pip install -r requirements.txt
+uvicorn server:app --reload --port 8000
+```
+
+**2. Start the frontend**
+
+```bash
+cd autodev-ui
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. Enter your idea, optionally add your Anthropic API key via the key icon, and click **Run Live** or **Demo**.
+
+### How the connection works
+
+The frontend opens a WebSocket to `ws://localhost:8000/ws` and sends:
+
+```json
+{ "idea": "Build a URL shortener", "api_key": "sk-ant-..." }
+```
+
+The server creates an Anthropic client with your key, runs the LangGraph pipeline in a background thread, and streams events back as JSON:
+
+```json
+{ "type": "agent_start", "agent": "Planner" }
+{ "type": "log",         "agent": "Planner", "message": "Analyzing idea..." }
+{ "type": "agent_done",  "agent": "Planner", "status": "success", "trace": [...] }
+{ "type": "complete" }
+```
+
+The UI maps these events to animated node states, live log entries, and reasoning trace panels in real time.
+
+Your API key is never stored anywhere — it stays in browser memory for the duration of the session and is sent only over the WebSocket connection to your local server.
+
+---
+
 ## Architecture
 
 ```
@@ -140,22 +191,22 @@ Human-readable JSON. Persists across runs. The Debugger's effectiveness improves
 
 ---
 
-## Installation
+## CLI Installation
 
 ```bash
 git clone https://github.com/Shrithu10/AutoDev-AI.git
-cd AutoDev-AI
+cd AutoDev-AI/autodev
 
 pip install -r requirements.txt
 
 export ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-**Requirements:** Python 3.11+, `anthropic>=0.40.0`, `langgraph>=0.2.0`, `rich>=13.7.0`
+**Requirements:** Python 3.11+
 
 ---
 
-## Usage
+## CLI Usage
 
 ```bash
 # Build from an idea
@@ -201,30 +252,47 @@ python main.py --interactive
 ## Project structure
 
 ```
-autodev/
+autodev/                        # Python backend
 ├── agents/
-│   ├── base_agent.py          # Streaming tool-use loop
-│   ├── planner_agent.py       # JSON plan via adaptive thinking
-│   ├── builder_agent.py       # File-writing tools
-│   ├── critic_agent.py        # Static review before execution
-│   ├── test_writer_agent.py   # Early test spec
-│   ├── executor_agent.py      # Subprocess runner
-│   ├── debug_agent.py         # Memory-augmented debugger
-│   ├── tester_agent.py        # Runs test spec
-│   ├── deployment_agent.py    # Dockerfile and README generation
-│   └── git_agent.py           # Git commit and GitHub push
+│   ├── base_agent.py           # Streaming tool-use loop, event emission
+│   ├── planner_agent.py        # JSON plan via adaptive thinking
+│   ├── builder_agent.py        # File-writing tools
+│   ├── critic_agent.py         # Static review before execution
+│   ├── test_writer_agent.py    # Early test spec
+│   ├── executor_agent.py       # Subprocess runner
+│   ├── debug_agent.py          # Memory-augmented debugger
+│   ├── tester_agent.py         # Runs test spec
+│   ├── deployment_agent.py     # Dockerfile and README generation
+│   └── git_agent.py            # Git commit and GitHub push
 ├── core/
-│   ├── orchestrator.py        # LangGraph StateGraph
-│   ├── state.py               # Typed shared state
-│   ├── workspace.py           # Path-safe file I/O
-│   └── memory.py              # Persistent error learning
+│   ├── orchestrator.py         # LangGraph StateGraph + run_pipeline()
+│   ├── state.py                # Typed shared state
+│   ├── workspace.py            # Path-safe file I/O
+│   ├── memory.py               # Persistent error learning
+│   └── events.py               # Thread-local WebSocket event bus
 ├── tools/
-│   └── code_runner.py         # Subprocess execution
+│   └── code_runner.py          # Subprocess execution
 ├── ui/
-│   └── terminal.py            # Terminal output
-├── main.py
+│   └── terminal.py             # Terminal output
+├── server.py                   # FastAPI WebSocket server
+├── main.py                     # CLI entry point
 ├── config.py
 └── requirements.txt
+
+autodev-ui/                     # React frontend
+├── src/
+│   ├── components/
+│   │   ├── AgentGraph.jsx      # React Flow pipeline visualisation
+│   │   ├── LogPanel.jsx        # Live log stream
+│   │   ├── TracePanel.jsx      # Agent reasoning trace
+│   │   └── InputSection.jsx    # Idea input + API key field
+│   ├── store/
+│   │   └── useStore.js         # Zustand state + WebSocket client
+│   ├── data/
+│   │   └── simulation.js       # Demo mode data
+│   └── App.jsx
+├── .env.example
+└── package.json
 ```
 
 ---
@@ -243,16 +311,11 @@ Agents write files via structured tool calls, not string output parsing. Every w
 **Tests before execution.**
 Writing tests before running the app gives the Debugger a functional spec. The fix target becomes precise rather than speculative.
 
----
+**User-supplied API key.**
+The WebSocket server accepts the Anthropic API key per-request. No key is stored server-side. The thread-local event bus (`core/events.py`) routes events from agents back to the WebSocket stream without coupling agent code to network concerns.
 
-## Roadmap
-
-- [ ] Web UI with streaming progress
-- [ ] Docker sandbox for isolated execution
-- [ ] LangGraph checkpointing to resume interrupted builds
-- [ ] Node.js and Go project support
-- [ ] Per-project cost tracking
-- [ ] Parallel agent execution
+**Demo mode without a key.**
+The frontend works fully without a backend. If no valid API key is provided, the UI replays a pre-scripted simulation of the pipeline, making it easy to explore the interface before committing to a live run.
 
 ---
 

@@ -118,7 +118,9 @@ class DebugAgent(BaseAgent):
 
         # ── Escalation logic ─────────────────────────────────────────────
         escalation_note = ""
+        self.emit_log(f"Investigating error (attempt {iteration}, fingerprint {fp[:8]})")
         if repeat_count >= 2:
+            self.emit_log(f"ESCALATION — same error seen {repeat_count + 1}x, rewriting from scratch")
             console.print(
                 f"\n[bold red]🐛 Debugger[/bold red] "
                 f"[red]ESCALATION — same error {repeat_count + 1}x, "
@@ -196,6 +198,8 @@ class DebugAgent(BaseAgent):
             f"  [green]✓[/green] Fixed: "
             + ", ".join(report.get("files_modified", ["(nothing)"]))
         )
+        self.emit_log(f"Root cause: {report.get('root_cause', '')[:80]}")
+        self.emit_log(f"Fixed: {', '.join(report.get('files_modified', ['(nothing)']))}")
         return report, fp
 
     def _dispatch_tool(self, name: str, inp: dict, ctx: Workspace) -> str:
@@ -218,6 +222,7 @@ def debugger_node(state: AutoDevState) -> dict:
     memory    = MemoryStore(plan["project_name"])
 
     agent = DebugAgent()
+    agent.emit_agent_start()
     report, fp = agent.debug(
         workspace        = workspace,
         execution_result = state["execution_result"],
@@ -227,6 +232,7 @@ def debugger_node(state: AutoDevState) -> dict:
         memory           = memory,
     )
 
+    agent.emit_agent_done(status="success")
     return {
         "debug_reports":      [report],
         "error_fingerprints": [fp],         # accumulated via _append reducer

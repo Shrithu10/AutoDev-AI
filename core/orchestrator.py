@@ -51,6 +51,7 @@ from agents.git_agent        import git_node
 from agents.planner_agent    import planner_node
 from agents.tester_agent     import tester_node
 from agents.test_writer_agent import test_writer_node
+from core import events as _ev
 from core.state import AutoDevState, initial_state
 from ui.terminal import console, print_phase_header, print_summary
 
@@ -168,6 +169,24 @@ def run(
     elapsed = time.time() - final_state.get("started_at", time.time())
     print_summary(final_state, elapsed)
     return final_state
+
+
+def run_pipeline(idea: str, api_key: str, event_queue) -> AutoDevState:
+    """
+    Same as run() but wired to a WebSocket event queue.
+    Call this from the FastAPI server in a background thread.
+    """
+    import queue as _q
+    _ev.setup(api_key, event_queue)
+    try:
+        state = run(idea)
+        event_queue.put({"type": "complete"})
+        return state
+    except Exception as exc:
+        event_queue.put({"type": "error", "message": str(exc)})
+        raise
+    finally:
+        _ev.clear()
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────

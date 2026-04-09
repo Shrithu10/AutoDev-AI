@@ -103,6 +103,7 @@ class CriticAgent(BaseAgent):
         Review the workspace code. Returns a verdict dict.
         """
         console.print(f"\n[bold white on blue] 🔍 Critic [/bold white on blue] reviewing code...")
+        self.emit_log("Reviewing generated code...")
         self._workspace = workspace
 
         snapshot = workspace.snapshot(max_chars_per_file=3000)
@@ -127,6 +128,7 @@ class CriticAgent(BaseAgent):
 
         if result == "APPROVED" or not criticals:
             console.print(f"  [green]✓[/green] Code approved — {verdict.get('summary', 'looks good')}")
+            self.emit_log(f"Code review: APPROVED — {verdict.get('summary', 'looks good')[:60]}")
         else:
             console.print(
                 f"  [yellow]⚠[/yellow]  {len(criticals)} critical issue(s) found:"
@@ -136,6 +138,8 @@ class CriticAgent(BaseAgent):
                     f"    [red]•[/red] [{issue.get('file', '?')}] "
                     f"{issue.get('description', '')}"
                 )
+                self.emit_log(f"CRITICAL  {issue.get('file', '?')}  {issue.get('description', '')[:60]}")
+            self.emit_log(f"{len(criticals)} critical issue(s) — sending fix request to Builder")
 
         return verdict
 
@@ -152,6 +156,7 @@ class CriticAgent(BaseAgent):
 def critic_node(state: AutoDevState) -> dict:
     workspace = Workspace(state["plan"]["project_name"])
     agent = CriticAgent()
+    agent.emit_agent_start()
     verdict = agent.review(workspace, state["plan"])
 
     result   = verdict.get("verdict", "APPROVED")
@@ -171,6 +176,10 @@ def critic_node(state: AutoDevState) -> dict:
 
     approved = result == "APPROVED" or not criticals
 
+    agent.emit_agent_done(
+        status="warning" if not approved else "success",
+        verdict=result,
+    )
     return {
         "critic_iteration": state.get("critic_iteration", 0) + 1,
         "critic_feedback":  feedback,

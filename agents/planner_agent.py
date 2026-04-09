@@ -60,6 +60,8 @@ class PlannerAgent(BaseAgent):
     def plan(self, idea: str) -> dict:
         """Generate a project plan for the given idea."""
         console.print(f"\n[bold blue]🧠 Planner[/bold blue] analyzing idea...")
+        self.emit_log(f"Analyzing: '{idea}'")
+        self.emit_log("Evaluating framework options...")
 
         prompt = (
             f"User's idea: {idea}\n\n"
@@ -72,6 +74,8 @@ class PlannerAgent(BaseAgent):
         except json.JSONDecodeError:
             plan = self._parse_json_response(raw)
 
+        self.emit_log(f"Selected stack: {', '.join(plan.get('tech_stack', [])[:3])}")
+        self.emit_log(f"Plan: {len(plan.get('files', []))} files, entry: {plan.get('entry_point', '?')}")
         console.print(
             f"  [green]✓[/green] Plan: [bold]{plan.get('project_name')}[/bold] "
             f"— {plan.get('description', '')[:80]}"
@@ -84,8 +88,10 @@ class PlannerAgent(BaseAgent):
 def planner_node(state: AutoDevState) -> dict:
     """LangGraph node: runs the Planner and updates state."""
     agent = PlannerAgent()
+    agent.emit_agent_start()
     plan = agent.plan(state["idea"])
 
+    agent.emit_agent_done(status="success")
     return {
         "plan": plan,
         "phase": "building",

@@ -103,8 +103,10 @@ class TesterAgent(BaseAgent):
 
         if success:
             console.print(f"  [green]✓[/green] {passed} tests passed")
+            self.emit_log(f"{passed} tests passed")
         else:
             console.print(f"  [yellow]⚠[/yellow]  {passed} passed, {failed} failed, {errors} errors")
+            self.emit_log(f"{passed} passed, {failed} failed, {errors} errors")
 
         return {
             "passed": passed,
@@ -131,8 +133,14 @@ class TesterAgent(BaseAgent):
 def tester_node(state: AutoDevState) -> dict:
     workspace = Workspace(state["plan"]["project_name"])
     agent = TesterAgent()
+    agent.emit_agent_start()
+    agent.emit_log("Running pytest tests...")
     result = agent.test(workspace, state["plan"])
 
+    agent.emit_agent_done(
+        status="success" if result["success"] else "warning",
+        stats={"passed": result["passed"], "failed": result["failed"]},
+    )
     return {
         "test_result": result,
         "phase": "deploying",

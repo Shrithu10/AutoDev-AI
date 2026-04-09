@@ -78,6 +78,7 @@ class BuilderAgent(BaseAgent):
         label = "fixing critic issues" if critic_feedback else "writing code"
         pass_num = f" (pass {iteration + 1})" if iteration > 0 else ""
         console.print(f"\n[bold green]🛠  Builder[/bold green] {label}{pass_num}...")
+        self.emit_log(f"{label}{pass_num}...")
         self._workspace = workspace
 
         feedback_block = ""
@@ -108,6 +109,7 @@ class BuilderAgent(BaseAgent):
         if name == "create_file":
             result = ctx.create_file(inp["path"], inp["content"])
             console.print(f"    [dim]  write:[/dim] {inp['path']}")
+            self.emit_log(f"Writing {inp['path']}")
             return result
         if name == "read_file":
             return ctx.read_file(inp["path"])
@@ -126,6 +128,7 @@ def builder_node(state: AutoDevState) -> dict:
 
     workspace = Workspace(plan["project_name"])
     agent = BuilderAgent()
+    agent.emit_agent_start()
     created = agent.build(
         plan,
         workspace,
@@ -133,6 +136,8 @@ def builder_node(state: AutoDevState) -> dict:
         iteration=critic_iteration,
     )
 
+    agent.emit_log(f"{len(created)} file(s) created")
+    agent.emit_agent_done(status="success")
     return {
         "workspace_path": str(workspace),
         # Reset critic feedback so it's not re-applied on the next build

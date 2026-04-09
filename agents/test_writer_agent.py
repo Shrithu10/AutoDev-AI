@@ -114,8 +114,13 @@ class TestWriterAgent(BaseAgent):
 def test_writer_node(state: AutoDevState) -> dict:
     workspace = Workspace(state["plan"]["project_name"])
     agent = TestWriterAgent()
+    agent.emit_agent_start()
+    agent.emit_log("Reading source files...")
     test_file = agent.write_tests(workspace, state["plan"])
 
+    if test_file:
+        agent.emit_log(f"Test spec written → {test_file}")
+    agent.emit_agent_done(status="success")
     return {
         "tests_written": test_file is not None,
         "phase": "executing",

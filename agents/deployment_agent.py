@@ -91,6 +91,8 @@ class DeploymentAgent(BaseAgent):
         console.print(
             f"  [green]✓[/green] Artifacts: " + ", ".join(new_files)
         )
+        for f in new_files:
+            self.emit_log(f"Writing {f}")
         return new_files
 
     def _dispatch_tool(self, name: str, inp: dict, ctx: Workspace) -> str:
@@ -110,8 +112,11 @@ class DeploymentAgent(BaseAgent):
 def deployer_node(state: AutoDevState) -> dict:
     workspace = Workspace(state["plan"]["project_name"])
     agent = DeploymentAgent()
+    agent.emit_agent_start()
+    agent.emit_log("Generating deployment artifacts...")
     new_files = agent.deploy(workspace, state["plan"])
 
+    agent.emit_agent_done(status="success")
     return {
         "deployment_files": new_files,
         "phase": "complete",

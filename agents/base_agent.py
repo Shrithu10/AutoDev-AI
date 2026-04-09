@@ -21,6 +21,7 @@ import anthropic
 
 import config
 from config import MAX_TOOL_CALLS_PER_AGENT, MODEL
+from core import events as _ev
 from ui.terminal import console, show_thinking_block
 
 
@@ -42,7 +43,9 @@ class BaseAgent(ABC):
     tools:  list[dict] = []
 
     def __init__(self):
-        self.client = anthropic.Anthropic()
+        api_key = _ev.get_api_key()
+        self.client = anthropic.Anthropic(api_key=api_key) if api_key else anthropic.Anthropic()
+        self._thinking_blocks: list[str] = []
 
     # ------------------------------------------------------------------ #
     # Primary interface                                                    #
@@ -69,12 +72,11 @@ class BaseAgent(ABC):
             results: list[dict] = []
             for block in tool_blocks:
                 call_count += 1
-                console.print(
-                    f"  [dim]→ {self.name}:[/dim] "
-                    f"[cyan]{block.name}[/cyan]"
-                    + (f"({block.input.get('path', '')})"
-                       if "path" in block.input else "")
+                tool_msg = f"→ {block.name}" + (
+                    f"({block.input.get('path', '')})" if "path" in block.input else ""
                 )
+                console.print(f"  [dim]{self.name}:[/dim] [cyan]{tool_msg}[/cyan]")
+                self.emit_log(tool_msg)
                 if config.DEMO_MODE:
                     time.sleep(0.15)   # cinematic pause
                 try:
@@ -99,6 +101,35 @@ class BaseAgent(ABC):
             tools_override=[],
         )
         return self._text(response.content)
+
+    # ------------------------------------------------------------------ #
+    # Event emission                                                       #
+    # ------------------------------------------------------------------ #
+
+    def emit_log(self, message: str) -> None:
+        """Push a log line to the WebSocket stream (no-op when running CLI-only)."""
+        _ev.emit({"type": "log", "agent": self.name, "message": message})
+
+    def emit_agent_start(self) -> None:
+        _ev.emit({"type": "agent_start", "agent": self.name})
+
+    def emit_agent_done(self, status: str = "success", verdict: str | None = None,
+                        trace: list | None = None, stats: dict | None = None) -> None:
+        # Auto-build trace from captured thinking if not provided
+        if trace is None:
+            trace = [
+                {"type": "reasoning", "text": t[:300]}
+                for t in self._thinking_blocks[:4]
+                if t.strip()
+            ]
+        _ev.emit({
+            "type": "agent_done",
+            "agent": self.name,
+            "status": status,
+            "verdict": verdict,
+            "trace": trace,
+            "stats": stats,
+        })
 
     # ------------------------------------------------------------------ #
     # Subclass hook                                                        #
@@ -139,7 +170,14 @@ class BaseAgent(ABC):
         with self.client.messages.stream(**kwargs) as stream:
             if show:
                 self._live_stream(stream)
-            return stream.get_final_message()
+            msg = stream.get_final_message()
+
+        # Capture thinking blocks for trace emission
+        self._thinking_blocks = [
+            b.thinking for b in msg.content
+            if hasattr(b, "thinking") and getattr(b, "type", "") == "thinking"
+        ]
+        return msg
 
     def _live_stream(self, stream) -> None:
         """

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from core import events as _ev
 from core.state import AutoDevState, make_event
 from tools.code_runner import CodeRunner
 from ui.terminal import console
@@ -42,14 +43,17 @@ class ExecutorAgent:
                 f"installing {len(deps)} packages: {', '.join(deps[:5])}"
                 + (" ..." if len(deps) > 5 else "")
             )
+            _ev.emit({"type": "log", "agent": "Executor", "message": f"Installing: {', '.join(deps[:5])}" + (" ..." if len(deps) > 5 else "")})
             ok, install_out = runner.install_dependencies(deps)
             if not ok:
                 console.print(f"  [red]✗[/red] pip install failed")
+                _ev.emit({"type": "log", "agent": "Executor", "message": "pip install failed"})
                 return _failed_result(
                     entry_point="pip install",
                     stderr=install_out,
                     stdout="",
                 )
+            _ev.emit({"type": "log", "agent": "Executor", "message": "Packages installed successfully"})
             console.print("  [green]✓[/green] packages installed")
 
         # 2. Setup steps (e.g. init_db.py)
@@ -68,6 +72,7 @@ class ExecutorAgent:
             f"\n[bold yellow]⚡ Executor[/bold yellow] "
             f"running: [cyan]{entry}[/cyan]"
         )
+        _ev.emit({"type": "log", "agent": "Executor", "message": f"Starting: {entry}"})
         result = runner.run(entry)
 
         if result["success"]:
@@ -75,15 +80,16 @@ class ExecutorAgent:
                 f"  [green]✓[/green] exited cleanly "
                 f"({result['duration_seconds']:.1f}s)"
             )
+            _ev.emit({"type": "log", "agent": "Executor", "message": f"Application started successfully ({result['duration_seconds']:.1f}s)"})
         else:
             console.print(
                 f"  [red]✗[/red] exit code {result['exit_code']} "
                 f"({result['duration_seconds']:.1f}s)"
             )
-            # Print the last few lines of stderr for quick feedback
-            stderr_tail = "\n".join(result["stderr"].splitlines()[-5:])
+            stderr_tail = "\n".join(result["stderr"].splitlines()[-3:])
             if stderr_tail.strip():
                 console.print(f"  [dim]{stderr_tail}[/dim]")
+                _ev.emit({"type": "log", "agent": "Executor", "message": f"Error: {stderr_tail[:120]}"})
 
         return result
 
@@ -91,6 +97,7 @@ class ExecutorAgent:
 # ── LangGraph node ───────────────────────────────────────────────────────────
 
 def executor_node(state: AutoDevState) -> dict:
+    _ev.emit({"type": "agent_start", "agent": "Executor"})
     agent = ExecutorAgent()
     result = agent.execute(state["workspace_path"], state["plan"])
 
@@ -100,6 +107,14 @@ def executor_node(state: AutoDevState) -> dict:
         f"(exit {result['exit_code']})"
     )
 
+    _ev.emit({
+        "type": "agent_done",
+        "agent": "Executor",
+        "status": "success" if result["success"] else "error",
+        "verdict": None,
+        "trace": [],
+        "stats": None,
+    })
     return {
         "execution_result": result,
         "iteration": state.get("iteration", 0) + 1,
